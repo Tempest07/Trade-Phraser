@@ -3,27 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f5f2" />
+    <meta name="theme-color" content="#ffffff" />
     <title>信用债交易记录转换</title>
-    <link rel="stylesheet" href="./styles.css?v=20260724-date-picker" />
+    <link rel="stylesheet" href="./date-picker.css?v=20260907-release-ui" />
+    <link rel="stylesheet" href="./styles.css?v=20260907-release-ui" />
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="./app.js?v=20260714-visual2"></script>
+    <script defer src="./app.js?v=20260907-release-ui"></script>
     <script type="module" src="./date-picker-init.js?v=20260724-shared-date-picker"></script>
   </head>
   <body>
     <main class="app-shell" data-mobile-pane="input">
+      <header class="site-header">
+        <a class="wordmark" href="./" aria-label="Trade Phraser 首页">Trade Phraser</a>
+        <span class="local-badge"><span aria-hidden="true"></span>本地处理</span>
+      </header>
+      <section class="hero" aria-label="交易记录转换器">
+        <h1>Trade Converter</h1>
+      </section>
       <section class="topbar" aria-label="页面标题和全局设置">
-        <div class="brand-block">
-          <div class="brand-mark" aria-hidden="true">
-            <i data-lucide="table-2"></i>
-          </div>
-          <div class="brand-copy">
-            <span class="brand-tag">TRADE</span>
-            <h1>信用债交易记录转换</h1>
-          </div>
-        </div>
+        <h2>交易记录转换</h2>
         <div class="settings-grid">
           <label class="field compact-field">
             <span>本方机构</span>
@@ -45,7 +45,7 @@
         <aside class="input-panel" aria-label="输入区">
           <div class="panel-header">
             <div class="panel-title">
-              <span class="panel-code">INPUT</span>
+              <span class="panel-code" aria-hidden="true">01</span>
               <h2>原始记录</h2>
             </div>
             <button id="loadExampleButton" class="icon-button ghost" type="button" title="载入示例">
@@ -55,30 +55,30 @@
           </div>
 
           <div class="input-switch" role="tablist" aria-label="输入方式">
-            <button id="pasteModeButton" class="switch-button active" type="button" role="tab" aria-selected="true">
+            <button id="pasteModeButton" class="switch-button active" type="button" role="tab" aria-selected="true" aria-controls="pastePane">
               粘贴文本
             </button>
-            <button id="wordModeButton" class="switch-button" type="button" role="tab" aria-selected="false">
+            <button id="wordModeButton" class="switch-button" type="button" role="tab" aria-selected="false" aria-controls="wordPane" tabindex="-1">
               上传 Word
             </button>
           </div>
 
-          <div id="pastePane" class="input-pane active">
+          <div id="pastePane" class="input-pane active" role="tabpanel" aria-labelledby="pasteModeButton">
             <textarea
-              id="rawText"
+              id="rawText" aria-label="原始交易文本"
               spellcheck="false"
-              placeholder="【中诚】 174D 012580499 25鄂交投SCP001 2.10 3000 03.05+0 兴业银行 出给 天弘基金"
+              placeholder="在此粘贴交易记录…"
             ></textarea>
           </div>
 
-          <div id="wordPane" class="input-pane">
+          <div id="wordPane" class="input-pane" role="tabpanel" aria-labelledby="wordModeButton">
             <label class="upload-zone" for="wordFile">
               <i data-lucide="file-input" aria-hidden="true"></i>
               <span>选择 .docx 文件</span>
               <strong id="fileName">尚未选择文件</strong>
             </label>
             <input id="wordFile" type="file" accept=".docx" />
-            <textarea id="wordText" spellcheck="false" placeholder="Word 文本会显示在这里"></textarea>
+            <textarea id="wordText" aria-label="Word 提取文本" spellcheck="false" placeholder="Word 文本会显示在这里"></textarea>
           </div>
 
           <div class="action-row">
@@ -97,10 +97,10 @@
           <div class="panel-header result-header">
             <div class="result-title">
               <div class="panel-title">
-                <span class="panel-code">OUTPUT</span>
+                <span class="panel-code" aria-hidden="true">02</span>
                 <h2>转换结果</h2>
               </div>
-              <p id="summaryText" aria-live="polite">等待输入</p>
+
             </div>
             <div class="result-actions">
               <button id="copyExcelButton" class="secondary-button copy-button" type="button" title="复制数据行，不含表头；公式列会保留公式" disabled>
@@ -120,11 +120,14 @@
               <tbody></tbody>
             </table>
             <div id="emptyState" class="empty-state">
-              <i data-lucide="clipboard-list" aria-hidden="true"></i>
-              <p>转换后的交易记录会显示在这里</p>
+              <div class="empty-art" aria-hidden="true">
+                <svg viewBox="0 0 100 100" fill="none"><rect class="sheet-back" x="20" y="16" width="48" height="60" rx="9"/><rect class="sheet-front" x="32" y="26" width="48" height="60" rx="9"/><path d="M44 44h23M44 54h23M44 64h14"/></svg>
+              </div>
+              <p>等待你的第一笔交易</p>
             </div>
           </div>
 
+          <div class="result-status"><span id="summaryText" role="status" aria-live="polite">等待输入</span><span class="scroll-cue" aria-hidden="true">左右滚动查看更多 →</span></div>
           <div id="diagnosticPanel" class="diagnostic-panel" hidden>
             <div class="diagnostic-title">
               <i data-lucide="circle-alert" aria-hidden="true"></i>
@@ -135,6 +138,7 @@
         </section>
       </section>
 
+      <footer class="page-footer"><span>Trade Phraser</span><span>文本解析与文件处理均在浏览器本地完成</span></footer>
       <nav id="mobileWorkspaceNav" class="mobile-workspace-nav" aria-label="转换工作区">
         <button class="mobile-workspace-button active" type="button" data-mobile-workspace-pane="input" aria-pressed="true">
           <i data-lucide="file-input" aria-hidden="true"></i>

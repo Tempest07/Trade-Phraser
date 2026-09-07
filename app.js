@@ -668,6 +668,8 @@
     $("#wordModeButton").classList.toggle("active", mode === "word");
     $("#pasteModeButton").setAttribute("aria-selected", String(mode === "paste"));
     $("#wordModeButton").setAttribute("aria-selected", String(mode === "word"));
+    $("#pasteModeButton").tabIndex = mode === "paste" ? 0 : -1;
+    $("#wordModeButton").tabIndex = mode === "word" ? 0 : -1;
     $("#pastePane").classList.toggle("active", mode === "paste");
     $("#wordPane").classList.toggle("active", mode === "word");
   }
@@ -814,6 +816,7 @@
       EXCEL_COLUMNS.forEach((columnName) => {
         const td = document.createElement("td");
         const input = document.createElement("input");
+        input.setAttribute("aria-label", `第 ${rowIndex + 1} 行 ${columnName}`);
         input.value = trade[columnName] || "";
         input.dataset.row = String(rowIndex);
         input.dataset.column = columnName;
@@ -831,6 +834,9 @@
       tbody.appendChild(tr);
     });
 
+    if (state.trades.length && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      tbody.animate([{ opacity: .2 }, { opacity: 1 }], { duration: 280, easing: "ease-out" });
+    }
     applyColumnWidths();
     $("#emptyState").classList.toggle("hidden", state.trades.length > 0);
   }
@@ -1010,6 +1016,13 @@
 
     $("#pasteModeButton").addEventListener("click", () => setMode("paste"));
     $("#wordModeButton").addEventListener("click", () => setMode("word"));
+    $(".input-switch").addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const mode = event.key === "Home" ? "paste" : event.key === "End" ? "word" : state.activeMode === "paste" ? "word" : "paste";
+      setMode(mode);
+      $(mode === "paste" ? "#pasteModeButton" : "#wordModeButton").focus();
+    });
     document.querySelectorAll('[data-mobile-workspace-pane]').forEach((button) => {
       button.addEventListener("click", () => setMobileWorkspacePane(button.dataset.mobileWorkspacePane, { reveal: true }));
     });
