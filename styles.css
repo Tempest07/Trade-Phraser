@@ -26,7 +26,7 @@ h2 { font-size: 20px; font-weight: 700; }
 .local-badge span { width: 6px; height: 6px; border-radius: 50%; background: #888; }
 .hero { padding: 45px 0 62px; text-align: center; }
 .hero h1 { font: 700 clamp(38px,4vw,60px)/1.12 Arial,sans-serif; letter-spacing: -.048em; animation: titleEnter 650ms var(--ease) both; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+.topbar { display: flex; align-items: center; justify-content: flex-end; gap: 24px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
 .topbar h2 { font-size: 24px; }
 .settings-grid { display: flex; gap: 24px; }
 .field { display: grid; grid-template-columns: auto 190px; align-items: center; gap: 12px; }
@@ -159,3 +159,10 @@ body.resizing-column,body.resizing-column * { cursor: col-resize !important; use
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Review rows remain visible while scrolling across the result table. */
+#resultTable .row-needs-review td input{background:#fff5e7}
+#resultTable .row-needs-review:hover td input{background:#ffefd8}
+#resultTable .row-needs-review td:first-child{border-left:3px solid #c58a35}
+#resultTable .row-needs-review td input.cell-needs-review{background:#ffe3d8;box-shadow:inset 0 -2px #c16a48}
+#resultTable .row-needs-review td input:focus{box-shadow:inset 0 0 0 1.5px #111}

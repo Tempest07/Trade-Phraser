@@ -444,6 +444,33 @@
     return trade;
   }
 
+  function validateTrade(trade) {
+    const issues = [];
+    const value = key => String(trade[key] ?? "").trim();
+    const add = (fields, message) => issues.push({ fields, message });
+    for (const key of ["谈判日", "交易日", "中介", "债券代码", "面值（万元）", "我行方向", "真实交易对手", "清算速度(0/1)"]) {
+      if (!value(key)) add([key], `缺少${key}`);
+    }
+    if (!value("收益率(%)") && !value("净价")) add(["收益率(%)", "净价"], "缺少收益率或净价");
+    for (const key of ["收益率(%)", "净价", "面值（万元）"]) {
+      if (value(key) && (!Number.isFinite(Number(value(key))) || (key !== "收益率(%)" && Number(value(key)) <= 0))) add([key], `${key}数值无效`);
+    }
+    if (value("清算速度(0/1)") && !/^[01]$/.test(value("清算速度(0/1)"))) add(["清算速度(0/1)"], "清算速度须为0或1");
+    return issues;
+  }
+
+  function updateRowValidation(tr, trade) {
+    const issues = validateTrade(trade);
+    tr.classList.toggle("row-needs-review", issues.length > 0);
+    tr.title = issues.map(issue => issue.message).join("；");
+    tr.querySelectorAll("input[data-column]").forEach(input => {
+      const messages = issues.filter(issue => issue.fields.includes(input.dataset.column)).map(issue => issue.message);
+      input.classList.toggle("cell-needs-review", messages.length > 0);
+      input.setAttribute("aria-invalid", String(messages.length > 0));
+      input.title = messages.join("；") || (input.readOnly ? "导出 Excel 后由公式生成" : input.value);
+    });
+  }
+
   function parseTradeLine(rawLine, negotiationDate, bankName) {
     let text = normalizeText(rawLine);
     const year = negotiationDate.getFullYear();
@@ -485,13 +512,7 @@
     trade["收益率(%)"] = amountResult.yieldValue;
     trade["面值（万元）"] = amountResult.faceValue;
 
-    if (!trade["中介"]) warnings.push("未识别中介");
-    if (!trade["债券代码"]) warnings.push("未识别债券代码");
-    if (!trade["交易日"]) warnings.push("未识别交易日");
-    if (!trade["清算速度(0/1)"]) warnings.push("未识别清算速度");
-    if (!trade["收益率(%)"] && !trade["净价"]) warnings.push("未识别收益率或净价");
-    if (!trade["面值（万元）"]) warnings.push("未识别面值");
-    if (!trade["我行方向"] || !trade["真实交易对手"]) warnings.push("未识别方向或真实交易对手");
+    warnings.push(...validateTrade(trade).map(issue => issue.message));
 
     return { trade, warnings };
   }
@@ -510,6 +531,7 @@
 
       if (result.warnings.length) {
         diagnostics.push({
+          rowIndex: trades.length - 1,
           lineNumber: index + 1,
           original: line,
           message: result.warnings.join("；"),
@@ -831,6 +853,7 @@
         td.appendChild(input);
         tr.appendChild(td);
       });
+      updateRowValidation(tr, trade);
       tbody.appendChild(tr);
     });
 
@@ -863,7 +886,7 @@
 
   function updateSummary() {
     const count = state.trades.length;
-    const warningCount = state.diagnostics.length;
+    const warningCount = state.trades.filter(trade => validateTrade(trade).length).length;
     if (!count) {
       $("#summaryText").textContent = "等待输入";
     } else if (warningCount) {
@@ -1072,7 +1095,13 @@
       const column = input.dataset.column;
       if (!Number.isInteger(row) || !column || !state.trades[row]) return;
       state.trades[row][column] = input.value;
-      input.title = input.value;
+      updateRowValidation(input.closest("tr"), state.trades[row]);
+      const issues = validateTrade(state.trades[row]);
+      const existing = state.diagnostics.find(item => item.rowIndex === row);
+      state.diagnostics = state.diagnostics.filter(item => item.rowIndex !== row);
+      if (issues.length) state.diagnostics.push({ rowIndex: row, lineNumber: existing?.lineNumber || row + 1, original: existing?.original || "", message: issues.map(issue => issue.message).join("；") });
+      renderDiagnostics();
+      updateSummary();
     });
 
     renderAll();
@@ -1080,6 +1109,7 @@
 
   const core = {
     EXCEL_COLUMNS,
+    validateTrade,
     parseTradeText,
     parseTradeLine,
     normalizeText,
