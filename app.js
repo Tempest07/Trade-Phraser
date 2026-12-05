@@ -117,9 +117,9 @@
   }
 
   function parseInputDate(value) {
-    const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(value || ""));
-    if (!match) return new Date();
-    return makeDate(Number(match[1]), Number(match[2]), Number(match[3])) || new Date();
+    const match = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(String(value || "").trim());
+    if (!match) return null;
+    return makeDate(Number(match[1]), Number(match[3]), Number(match[4]));
   }
 
   function makeDate(year, month, day) {
@@ -169,37 +169,35 @@
     return normalizeText(text.replace(new RegExp(escapeRegExp(normalizedFragment)), " "));
   }
 
-  function parseDateText(dateText, year) {
+  function parseDateText(dateText, referenceDate) {
     let value = normalizeText(dateText);
     value = value.replace(/^\d+[)、]\s*/, "");
     value = value.replace("日", "");
     if (!value) return null;
 
-    let match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+    if (/^\d{4}[-/]/.test(value)) return parseInputDate(value);
+
+    const match = /^(\d{1,2})(?:月|[./])(\d{1,2})$/.exec(value);
+    let month;
+    let day;
     if (match) {
-      return makeDate(Number(match[1]), Number(match[2]), Number(match[3]));
+      month = Number(match[1]);
+      day = Number(match[2]);
+    } else if (/^\d{3,4}$/.test(value)) {
+      month = Number(value.slice(0, -2));
+      day = Number(value.slice(-2));
+    } else {
+      return null;
     }
 
-    match = /^(\d{1,2})月(\d{1,2})$/.exec(value);
-    if (match) {
-      return makeDate(year, Number(match[1]), Number(match[2]));
-    }
-
-    match = /^(\d{1,2})[./](\d{1,2})$/.exec(value);
-    if (match) {
-      return makeDate(year, Number(match[1]), Number(match[2]));
-    }
-
-    if (/^\d+$/.test(value)) {
-      if (value.length === 4) {
-        return makeDate(year, Number(value.slice(0, 2)), Number(value.slice(2)));
-      }
-      if (value.length === 3) {
-        return makeDate(year, Number(value.slice(0, 1)), Number(value.slice(1)));
-      }
-    }
-
-    return null;
+    const year = referenceDate.getFullYear();
+    const candidates = [year, year + 1, year - 1]
+      .map((candidateYear) => makeDate(candidateYear, month, day))
+      .filter(Boolean);
+    candidates.sort((left, right) =>
+      Math.abs(left - referenceDate) - Math.abs(right - referenceDate),
+    );
+    return candidates[0] || null;
   }
 
   function parseFaceValue(token) {
@@ -256,11 +254,11 @@
     };
   }
 
-  function extractBondCodeAndParentheticalDate(text, year) {
+  function extractBondCodeAndParentheticalDate(text, referenceDate) {
     const codePattern = /(?:^|\s)(\d{6,9}(?:\.(?:IB|SH|SZ))?)(?:\(([^)]*)\))?/i;
     const match = codePattern.exec(text);
     if (!match) {
-      return { code: "", parentheticalDate: null, text };
+      return { code: "", parentheticalDate: null, yearInferred: false, text };
     }
 
     const rawCode = match[1];
@@ -269,29 +267,32 @@
 
     let parentheticalDate = null;
     const inside = normalizeText(match[2] || "");
+    const dateText = inside.split(" ")[0];
     if (inside) {
-      parentheticalDate = parseDateText(inside.split(" ")[0], year);
+      parentheticalDate = parseDateText(dateText, referenceDate);
     }
 
     return {
       code,
       parentheticalDate,
+      yearInferred: !/^\d{4}[-/]/.test(dateText),
       text: removeOnce(text, match[0]),
     };
   }
 
-  function extractTradeDateAndSpeed(text, year) {
+  function extractTradeDateAndSpeed(text, referenceDate) {
     const dateExpr =
-      "(?:\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[./]\\d{1,2}|\\d{1,2}月\\d{1,2}日?|\\d{3,4})";
+      "(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}[./]\\d{1,2}|\\d{1,2}月\\d{1,2}日?|\\d{3,4})";
     const serialExpr = "(?:\\d+[)、]\\s*)?";
 
     const speedPattern = new RegExp(`${serialExpr}(${dateExpr})\\s*\\+\\s*([01])`);
     let match = speedPattern.exec(text);
     if (match) {
-      const parsed = parseDateText(match[1], year);
+      const parsed = parseDateText(match[1], referenceDate);
       if (parsed) {
         return {
           tradeDate: parsed,
+          yearInferred: !/^\d{4}[-/]/.test(match[1]),
           speed: match[2],
           text: removeOnce(text, match[0]),
         };
@@ -301,17 +302,18 @@
     const exchangePattern = new RegExp(`${serialExpr}(${dateExpr})\\s*(?:交易所|现券交易)`);
     match = exchangePattern.exec(text);
     if (match) {
-      const parsed = parseDateText(match[1], year);
+      const parsed = parseDateText(match[1], referenceDate);
       if (parsed) {
         return {
           tradeDate: parsed,
+          yearInferred: !/^\d{4}[-/]/.test(match[1]),
           speed: "1",
           text: removeOnce(text, match[0]),
         };
       }
     }
 
-    return { tradeDate: null, speed: "", text };
+    return { tradeDate: null, yearInferred: false, speed: "", text };
   }
 
   function cleanPartyName(name) {
@@ -451,6 +453,9 @@
     for (const key of ["谈判日", "交易日", "中介", "债券代码", "面值（万元）", "我行方向", "真实交易对手", "清算速度(0/1)"]) {
       if (!value(key)) add([key], `缺少${key}`);
     }
+    for (const key of ["谈判日", "交易日"]) {
+      if (value(key) && !parseInputDate(value(key))) add([key], `${key}日期无效`);
+    }
     if (!value("收益率(%)") && !value("净价")) add(["收益率(%)", "净价"], "缺少收益率或净价");
     for (const key of ["收益率(%)", "净价", "面值（万元）"]) {
       if (value(key) && (!Number.isFinite(Number(value(key))) || (key !== "收益率(%)" && Number(value(key)) <= 0))) add([key], `${key}数值无效`);
@@ -473,7 +478,6 @@
 
   function parseTradeLine(rawLine, negotiationDate, bankName) {
     let text = normalizeText(rawLine);
-    const year = negotiationDate.getFullYear();
     const trade = blankTrade(negotiationDate);
     const warnings = [];
 
@@ -486,20 +490,25 @@
     trade["真实交易对手"] = directionResult.counterparty;
     text = directionResult.text;
 
-    const dateResult = extractTradeDateAndSpeed(text, year);
+    const dateResult = extractTradeDateAndSpeed(text, negotiationDate);
     let tradeDate = dateResult.tradeDate;
+    let yearInferred = dateResult.yearInferred;
     trade["清算速度(0/1)"] = dateResult.speed;
     text = dateResult.text;
 
-    const codeResult = extractBondCodeAndParentheticalDate(text, year);
+    const codeResult = extractBondCodeAndParentheticalDate(text, negotiationDate);
     trade["债券代码"] = codeResult.code;
     text = codeResult.text;
 
     if (!tradeDate && codeResult.parentheticalDate) {
       tradeDate = codeResult.parentheticalDate;
+      yearInferred = codeResult.yearInferred;
     }
 
     if (tradeDate) trade["交易日"] = formatDate(tradeDate);
+    if (tradeDate && yearInferred && tradeDate.getFullYear() !== negotiationDate.getFullYear()) {
+      warnings.push(`交易日未注明年份，按最接近谈判日推定为 ${formatDate(tradeDate)}，请复核`);
+    }
 
     const netPriceResult = parseNetPriceFromText(text);
     if (netPriceResult.price) {
@@ -542,11 +551,14 @@
     return { trades, diagnostics };
   }
 
-  function coerceWorksheetValue(value, columnName) {
+  function coerceWorksheetValue(value, columnName, rowIndex) {
     if (value === null || value === undefined || value === "") return "";
 
     if (columnName === "谈判日" || columnName === "交易日") {
       const parsed = parseInputDate(value);
+      if (!parsed) {
+        throw new Error(`第 ${rowIndex + 1} 条记录的“${columnName}”日期无效：${value}。请填写有效的 YYYY-MM-DD 或 YYYY/MM/DD 日期。`);
+      }
       return parsed;
     }
 
@@ -643,8 +655,8 @@
 
     const aoa = [
       EXCEL_COLUMNS,
-      ...trades.map((trade) =>
-        EXCEL_COLUMNS.map((columnName) => coerceWorksheetValue(trade[columnName], columnName)),
+      ...trades.map((trade, rowIndex) =>
+        EXCEL_COLUMNS.map((columnName) => coerceWorksheetValue(trade[columnName], columnName, rowIndex)),
       ),
     ];
 
@@ -942,6 +954,12 @@
     }
 
     const negotiationDate = parseInputDate($("#negotiationDate").value);
+    if (!negotiationDate) {
+      state.diagnostics = [{ lineNumber: 0, original: "", message: "请填写有效的谈判日。" }];
+      renderDiagnostics();
+      $("#negotiationDate").focus();
+      return;
+    }
     const bankName = $("#bankName").value || "兴业银行";
     const result = parseTradeText(rawText, negotiationDate, bankName);
     state.trades = result.trades;
